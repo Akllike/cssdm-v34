@@ -1,0 +1,71 @@
+# vim: set ts=2 sw=2 tw=99 noet ft=python: 
+import os
+import re
+import subprocess
+from ambuild.cache import Cache
+import ambuild.command as command
+
+#Quickly try to ascertain the current repository revision
+def GetVersion():
+	git_dir = os.path.join(AMBuild.sourceFolder, '.git')
+	if os.path.isfile(git_dir):
+		with open(git_dir, 'r') as hFile:
+			git_dir = os.path.realpath(os.path.join(git_dir, '..', hFile.readline().strip().replace('gitdir: ', '')))
+
+	with open(os.path.join(git_dir, 'HEAD')) as fp:
+		head_contents = fp.read().strip()
+		if re.search('^[a-fA-F0-9]{40}$', head_contents):
+			git_head_path = os.path.join(git_dir, 'HEAD')
+		else:
+			git_state = head_contents.split(':')[1].strip()
+			git_head_path = os.path.join(git_dir, git_state)
+			if not os.path.exists(git_head_path):
+				git_head_path = os.path.join(git_dir, 'HEAD')
+
+	return open(git_head_path, 'r').read().strip();
+	
+def PerformReversioning():
+	rev = GetVersion()
+	
+	args = ['git', 'rev-list', '--count', 'HEAD', AMBuild.sourceFolder]
+	cset = command.RunDirectCommand(AMBuild, args).stdoutText.rstrip()
+	
+	cacheFile = os.path.join(AMBuild.outputFolder, '.ambuild', 'hgcache')
+	cache = Cache(cacheFile)
+	if os.path.isfile(cacheFile):
+		cache.LoadCache()
+		if cache.HasVariable('cset') and cache['cset'] == cset:
+			return False
+	cache.CacheVariable('cset', cset)
+
+	productFile = open(os.path.join(AMBuild.sourceFolder, 'product.version'), 'r')
+	productContents = productFile.read()
+	productFile.close()
+	m = re.match('(\d+)\.(\d+)\.(\d+)(.*)', productContents)
+	if m == None:
+		raise Exception('Could not detremine product version')
+	major, minor, release, tag = m.groups()
+
+	incFolder = os.path.join(AMBuild.outputFolder, 'includes')
+	if not os.path.isdir(incFolder):
+		os.makedirs(incFolder)
+	incFile = open(os.path.join(incFolder, 'cssdm_version_auto.h'), 'w')
+	incFile.write("""
+#ifndef _CSSDM_AUTO_VERSION_INFORMATION_H_
+#define _CSSDM_AUTO_VERSION_INFORMATION_H_
+
+#define CSSDM_BUILD_STRING 		\"{0}\"
+#define CSSDM_BUILD_UNIQUEID		\"{1}:{2}\" CSSDM_BUILD_STRING
+#define CSSDM_FULL_VERSION		\"{3}.{4}.{5}\" CSSDM_BUILD_STRING
+#define CSSDM_FILE_VERSION		{6},{7},{8},0
+
+#endif /* _CSSDM_AUTO_VERSION_INFORMATION_H_ */
+
+""".format(tag, rev, cset, major, minor, release, major, minor, release))
+	incFile.close()
+
+	cache.WriteCache()
+
+PerformReversioning()
+
+

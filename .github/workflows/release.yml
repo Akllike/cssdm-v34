@@ -1,0 +1,113 @@
+name: Build CSSDM v34 release
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned SDKs and check the version
+        shell: bash
+        env:
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          version="$(awk -F '"' '/^#define CSSDM_FULL_VERSION / { print $2 }' build-ep1.sh)"
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*$ ]]
+          if [[ "$REF_TYPE" == tag && "$REF_NAME" != "v$version" ]]; then
+            echo "::error::Release tag must be v$version"
+            exit 1
+          fi
+          echo "CSSDM_VERSION=$version" >> "$GITHUB_ENV"
+          while read -r path revision remote; do
+            case "$path" in
+              sm|mm|sdk|sm/sourcepawn|sm/public/amtl)
+                [[ "$revision" =~ ^[a-f0-9]{40}$ ]]
+                [[ "$remote" =~ ^https://github\.com/alliedmodders/[a-zA-Z0-9_-]+$ ]]
+                git init -q "$path"
+                git -C "$path" fetch --quiet --depth=1 "$remote" "$revision"
+                git -C "$path" checkout --quiet --detach FETCH_HEAD
+                test "$(git -C "$path" rev-parse HEAD)" = "$revision"
+                ;;
+            esac
+          done < <(tr -d '\r' < DEPENDENCIES.txt)
+          install -m 644 sdk-overrides/smsdk_ext.cpp sm/public/smsdk_ext.cpp
+      - name: Prepare Debian 11 32-bit libraries
+        shell: bash
+        run: |
+          docker run --rm --platform linux/amd64 -v "$PWD:/src" debian:11-slim bash -euc '
+            apt-get update -qq
+            mkdir -p /src/aold/root
+            cd "$(mktemp -d)"
+            apt-get download libc6-dev libc6-dev-i386 libc6-i386 lib32stdc++6
+            for pkg in ./*.deb; do dpkg-deb -x "$pkg" /src/aold/root; done
+          '
+      - name: Build on Debian 13
+        shell: bash
+        run: |
+          docker run --rm --platform linux/amd64 -v "$PWD:/src" debian:13-slim bash -euc '
+            apt-get update -qq
+            apt-get install -y --no-install-recommends gcc-14-multilib g++-14-multilib gcc g++ binutils
+            mkdir -p /src/apt/root
+            cd "$(mktemp -d)"
+            apt-get download libc6-dev-i386 libc6-i386 lib32gcc-14-dev lib32stdc++-14-dev lib32gcc-s1 lib32stdc++6 lib32atomic1
+            for pkg in ./*.deb; do dpkg-deb -x "$pkg" /src/apt/root; done
+            cd /src
+            bash build-ep1.sh
+          '
+      - name: Verify the binary and package the update
+        shell: bash
+        run: |
+          export LC_ALL=C
+          binary=obj/cssdm.ext.2.ep1.so
+          elf="$(readelf -h "$binary")"
+          grep -Eq 'Class: +ELF32' <<< "$elf"
+          grep -Eq 'Machine: +Intel 80386' <<< "$elf"
+          readelf --dyn-syms --wide "$binary" | awk '$4 == "FUNC" && $5 == "GLOBAL" && $7 != "UND" && $8 == "CreateInterface" { ok=1 } END { exit !ok }'
+          glibc="$(readelf --version-info "$binary" | awk '{for (i=1;i<=NF;i++) if ($i ~ /^GLIBC_[0-9.]+$/) { sub(/^GLIBC_/, "", $i); print $i }}' | sort -V | tail -n 1)"
+          test -n "$glibc"
+          if [[ "$(printf '%s\n' "$glibc" 2.28 | sort -V | tail -n 1)" != 2.28 ]]; then
+            echo "::error::Required glibc $glibc is newer than 2.28"
+            exit 1
+          fi
+          stage="$(mktemp -d)"
+          install -Dm644 "$binary" "$stage/addons/sourcemod/extensions/cssdm.ext.2.ep1.so"
+          install -Dm644 upstream/builder/patches/2.1/gamedata/cssdm.games.txt "$stage/addons/sourcemod/gamedata/cssdm.games.txt"
+          install -m644 README.md "$stage/README.md"
+          install -m644 upstream/cssdm/license.txt "$stage/LICENSE.txt"
+          install -m644 upstream/cssdm/credits.txt "$stage/CREDITS.txt"
+          mkdir -p dist
+          archive="cssdm-v34-$CSSDM_VERSION-linux-x86.zip"
+          (cd "$stage" && zip -qr "$GITHUB_WORKSPACE/dist/$archive" .)
+          (cd dist && unzip -tq "$archive" && sha256sum "$archive" > "$archive.sha256")
+      - uses: actions/upload-artifact@v4
+        with:
+          name: cssdm-v34-linux-x86
+          path: dist/
+          if-no-files-found: error
+  release:
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: cssdm-v34-linux-x86
+          path: dist
+      - name: Create draft GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" dist/*.zip dist/*.sha256 --repo "$GH_REPO" --verify-tag --draft --title "CSSDM $TAG (Linux x86)" --notes "Обновление расширения и gamedata для установленного CSSDM на CS:S v34. Не включает плагины .smx и не заменяет полную установку."

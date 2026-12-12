@@ -1,0 +1,7 @@
+upstream               1a4ca9aff4b201efefe692f481bc487713635c30  https://github.com/rom4s/sm34.cssdm
+upstream/cssdm         94951022370376c3669b9903b0a8d37c042710e3  https://github.com/alliedmodders/cssdm
+sm                     b53803203a92086a2926e8792accd3c7181e184b  https://github.com/alliedmodders/sourcemod
+mm                     80e8ff0be3b62386bbd6f937e97b819ef8be6dd2  https://github.com/alliedmodders/metamod-source
+sdk                    4b0cde271be6806b95842e78348009712a8b3fbe  https://github.com/alliedmodders/hl2sdk
+sm/sourcepawn          bfb6060575f0c9d6378e3515a8190c5cbbce6ae6  https://github.com/alliedmodders/sourcepawn
+sm/public/amtl         e00a845c6bc415995ddc4b7ec538d1704fdd0122  https://github.com/alliedmodders/amtl

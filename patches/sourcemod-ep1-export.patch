@@ -1,0 +1,11 @@
+--- a/public/smsdk_ext.cpp
++++ b/public/smsdk_ext.cpp
+@@ -308,7 +308,7 @@
+ #endif
+ 
+ /** Exposes the extension to Metamod */
+-SMM_API void *PL_EXPOSURE(const char *name, int *code)
++SMM_API __attribute__((visibility("default"))) void *PL_EXPOSURE(const char *name, int *code)
+ {
+ #if defined METAMOD_PLAPI_VERSION
+ 	if (name && !strcmp(name, METAMOD_PLAPI_NAME))
