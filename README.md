@@ -24,3 +24,8 @@
 Проверенный бинарник движка, SHA-256: `1fde488de2e4227f446534327c35de3c180515bab2f7c03b4ab676f8ee0664a9`.
 Установленный CSSDM, SHA-256: `be3513801d9b0e624876863fd0056b272ea640801a60dd16fad490d4726474a4`.
 Gamedata, SHA-256: `14656cbc59cea2e56aca0fc878eac3401c0f288d3d5e4f65139354dac75dbba5`.
+
+## Какой архив скачивать
+
+- `*-linux-x86-server.zip`: полный пакет CSSDM (расширение, пять `.smx`, gamedata, переводы, конфиги и точки спавна). Нужны уже установленные MetaMod:Source и SourceMod 1.11 для CS:S v34. Скопируйте `addons` и `cfg` в папку `cstrike`. При обновлении сначала сохраните свои конфиги. Для FFA задайте `cssdm_ffa_enabled "1"` в `cfg/cssdm/cssdm.cfg`.
+- `*-linux-x86.zip`: обновление для уже установленного CSSDM, без `.smx`. Содержит расширение, gamedata и документацию.

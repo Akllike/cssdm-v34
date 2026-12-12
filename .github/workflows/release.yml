@@ -90,6 +90,21 @@ jobs:
           archive="cssdm-v34-$CSSDM_VERSION-linux-x86.zip"
           (cd "$stage" && zip -qr "$GITHUB_WORKSPACE/dist/$archive" .)
           (cd dist && unzip -tq "$archive" && sha256sum "$archive" > "$archive.sha256")
+          smkit="$(mktemp -d)"
+          curl --fail --silent --show-error --location --retry 3 'https://sm.alliedmods.net/smdrop/1.11/sourcemod-1.11.0-git6969-linux.tar.gz' -o "$smkit/sourcemod.tar.gz"
+          tar -xzf "$smkit/sourcemod.tar.gz" -C "$smkit"
+          compiler="$smkit/addons/sourcemod/scripting"
+          mkdir -p "$stage/addons/sourcemod/plugins/cssdm" "$stage/cfg/cssdm/spawns/cstrike"
+          for plugin in dm_basics dm_bot_quotas dm_equipment dm_preset_spawns dm_spawn_protection; do
+            "$compiler/spcomp64" -i"$compiler/include" -iupstream/cssdm/scripting/include "upstream/cssdm/scripting/$plugin.sp" -o"$stage/addons/sourcemod/plugins/cssdm/$plugin.smx"
+            test -s "$stage/addons/sourcemod/plugins/cssdm/$plugin.smx"
+          done
+          install -Dm644 upstream/cssdm/translations/cssdm.phrases.txt "$stage/addons/sourcemod/translations/cssdm.phrases.txt"
+          install -m644 upstream/cssdm/cfg/cssdm.cfg upstream/cssdm/cfg/cssdm.equip.txt upstream/cssdm/cfg/cssdm.weapons.txt "$stage/cfg/cssdm/"
+          install -m644 upstream/cssdm/cfg/spawns/cstrike/*.txt "$stage/cfg/cssdm/spawns/cstrike/"
+          server_archive="cssdm-v34-$CSSDM_VERSION-linux-x86-server.zip"
+          (cd "$stage" && zip -qr "$GITHUB_WORKSPACE/dist/$server_archive" .)
+          (cd dist && unzip -tq "$server_archive" && sha256sum "$server_archive" > "$server_archive.sha256")
       - uses: actions/upload-artifact@v4
         with:
           name: cssdm-v34-linux-x86
@@ -113,4 +128,4 @@ jobs:
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
         run: |
-          gh release create "$TAG" dist/*.zip dist/*.sha256 --repo "$GH_REPO" --verify-tag --draft --title "CSSDM $TAG (Linux x86)" --notes "Обновление расширения и gamedata для установленного CSSDM на CS:S v34. Не включает плагины .smx и не заменяет полную установку."
+          gh release create "$TAG" dist/*.zip dist/*.sha256 --repo "$GH_REPO" --verify-tag --draft --title "CSSDM $TAG (Linux x86)" --notes "Архив с окончанием -server.zip содержит полный CSSDM для CS:S v34 (требуется SourceMod). ZIP без -server обновляет только расширение и gamedata."
