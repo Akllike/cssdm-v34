@@ -43,10 +43,13 @@ jobs:
         shell: bash
         run: |
           docker run --rm --platform linux/amd64 -v "$PWD:/src" debian:11-slim bash -euc '
-            apt-get update -qq
+            # Use Bullseye main for the legacy link sysroot, not the security mirror.
+            printf "%s\n" "deb http://deb.debian.org/debian bullseye main" > /tmp/cssdm-bullseye.list
+            opts=(-o Dir::Etc::sourcelist=/tmp/cssdm-bullseye.list -o Dir::Etc::sourceparts=- -o Acquire::Retries=3)
+            apt-get "${opts[@]}" update -qq
             mkdir -p /src/aold/root
             cd "$(mktemp -d)"
-            apt-get download libc6-dev libc6-dev-i386 libc6-i386 lib32stdc++6
+            apt-get "${opts[@]}" download libc6-dev/bullseye libc6-dev-i386/bullseye libc6-i386/bullseye lib32stdc++6/bullseye
             for pkg in ./*.deb; do dpkg-deb -x "$pkg" /src/aold/root; done
           '
       - name: Build on Debian 13
