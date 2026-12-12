@@ -21,8 +21,8 @@ jobs:
         run: |
           version="$(awk -F '"' '/^#define CSSDM_FULL_VERSION / { print $2 }' build-ep1.sh)"
           [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([.-][A-Za-z0-9]+)*$ ]]
-          if [[ "$REF_TYPE" == tag && "$REF_NAME" != "v$version" ]]; then
-            echo "::error::Release tag must be v$version"
+          if [[ "$REF_TYPE" == tag && "$REF_NAME" != "v$version" && "$REF_NAME" != "v$version-server" ]]; then
+            echo "::error::Release tag must be v$version or v$version-server"
             exit 1
           fi
           echo "CSSDM_VERSION=$version" >> "$GITHUB_ENV"
